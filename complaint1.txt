@@ -1,0 +1,260 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { motion } from "framer-motion";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { Sun, Moon, Send, RefreshCcw } from "lucide-react";
+
+// --- Mock REST API ---
+const API = {
+  async getPosts() {
+    await new Promise(r => setTimeout(r, 500));
+    return [
+      { id: 1, title: "Welcome", body: "This is your dashboard.", likes: 4 },
+      { id: 2, title: "Frontend", body: "React + REST + Realtime", likes: 7 },
+    ];
+  },
+  async getStats() {
+    await new Promise(r => setTimeout(r, 400));
+    return [
+      { name: "Mon", users: 120 },
+      { name: "Tue", users: 210 },
+      { name: "Wed", users: 180 },
+      { name: "Thu", users: 260 },
+      { name: "Fri", users: 300 },
+      { name: "Sat", users: 240 },
+      { name: "Sun", users: 320 },
+    ];
+  }
+};
+
+// --- Root App ---
+export default function App() {
+  const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "light");
+  const [tab, setTab] = useState("dashboard");
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    localStorage.setItem("theme", theme);
+  }, [theme]);
+
+  return (
+    <div className="min-h-screen bg-background text-foreground p-4">
+      <Header theme={theme} setTheme={setTheme} />
+
+      <div className="grid md:grid-cols-4 gap-4 mt-4">
+        <Sidebar tab={tab} setTab={setTab} />
+
+        <main className="md:col-span-3 space-y-4">
+          {tab === "dashboard" && <Dashboard />}
+          {tab === "posts" && <Posts />}
+          {tab === "chat" && <RealtimeChat />}
+          {tab === "settings" && <Settings />}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+// --- Header ---
+function Header({ theme, setTheme }) {
+  return (
+    <div className="flex items-center justify-between">
+      <h1 className="text-2xl font-bold">🚀 Front-End Application</h1>
+      <Button
+        variant="secondary"
+        onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+        className="gap-2"
+      >
+        {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+        {theme === "dark" ? "Light" : "Dark"} Mode
+      </Button>
+    </div>
+  );
+}
+
+// --- Sidebar ---
+function Sidebar({ tab, setTab }) {
+  const Item = ({ id, label }) => (
+    <Button
+      variant={tab === id ? "default" : "ghost"}
+      className="w-full justify-start"
+      onClick={() => setTab(id)}
+    >
+      {label}
+    </Button>
+  );
+
+  return (
+    <Card className="p-2">
+      <CardContent className="space-y-2">
+        <Item id="dashboard" label="📊 Dashboard" />
+        <Item id="posts" label="📰 Posts (REST)" />
+        <Item id="chat" label="💬 Realtime Chat" />
+        <Item id="settings" label="⚙️ Settings" />
+      </CardContent>
+    </Card>
+  );
+}
+
+// --- Dashboard (Charts + UI Cards) ---
+function Dashboard() {
+  const [stats, setStats] = useState([]);
+
+  useEffect(() => {
+    API.getStats().then(setStats);
+  }, []);
+
+  const total = useMemo(() => stats.reduce((a, b) => a + b.users, 0), [stats]);
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
+      <div className="grid sm:grid-cols-3 gap-4">
+        <StatCard title="Total Users" value={total} />
+        <StatCard title="Active Today" value={stats.at(-1)?.users || 0} />
+        <StatCard title="Growth" value="+12%" />
+      </div>
+
+      <Card>
+        <CardContent className="p-4">
+          <h3 className="font-semibold mb-2">Weekly Users</h3>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={stats}>
+                <XAxis dataKey="name" />
+                <YAxis />
+                <Tooltip />
+                <Line type="monotone" dataKey="users" strokeWidth={2} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </CardContent>
+      </Card>
+    </motion.div>
+  );
+}
+
+function StatCard({ title, value }) {
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <p className="text-sm opacity-70">{title}</p>
+        <p className="text-2xl font-bold">{value}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+// --- Posts (REST Integration + CRUD UI) ---
+function Posts() {
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+
+  useEffect(() => {
+    API.getPosts().then(data => {
+      setPosts(data);
+      setLoading(false);
+    });
+  }, []);
+
+  const addPost = () => {
+    if (!title.trim() || !body.trim()) return;
+    setPosts(p => [
+      { id: Date.now(), title, body, likes: 0 },
+      ...p,
+    ]);
+    setTitle("");
+    setBody("");
+  };
+
+  const like = id => setPosts(p => p.map(x => x.id === id ? { ...x, likes: x.likes + 1 } : x));
+  const remove = id => setPosts(p => p.filter(x => x.id !== id));
+
+  if (loading) return <Card><CardContent className="p-4">Loading...</CardContent></Card>;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardContent className="p-4 space-y-2">
+          <h3 className="font-semibold">Create Post</h3>
+          <Input placeholder="Title" value={title} onChange={e=>setTitle(e.target.value)} />
+          <Input placeholder="Body" value={body} onChange={e=>setBody(e.target.value)} />
+          <Button onClick={addPost}>Add</Button>
+        </CardContent>
+      </Card>
+
+      {posts.map(p => (
+        <Card key={p.id}>
+          <CardContent className="p-4 space-y-2">
+            <div className="flex justify-between">
+              <h4 className="font-semibold">{p.title}</h4>
+              <Badge>{p.likes} ❤️</Badge>
+            </div>
+            <p className="text-sm opacity-80">{p.body}</p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={()=>like(p.id)}>Like</Button>
+              <Button size="sm" variant="destructive" onClick={()=>remove(p.id)}>Delete</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+// --- Realtime Chat (Simulated WebSocket) ---
+function RealtimeChat() {
+  const [messages, setMessages] = useState([]);
+  const [text, setText] = useState("");
+  const endRef = useRef(null);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setMessages(m => [...m, { from: "bot", text: "Auto update " + new Date().toLocaleTimeString() }]);
+    }, 5000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(()=> endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages]);
+
+  const send = () => {
+    if (!text.trim()) return;
+    setMessages(m => [...m, { from: "me", text }]);
+    setText("");
+  };
+
+  return (
+    <Card className="h-[500px] flex flex-col">
+      <CardContent className="p-4 flex-1 overflow-y-auto space-y-2">
+        {messages.map((m,i)=> (
+          <div key={i} className={`max-w-[70%] p-2 rounded-xl text-sm ${m.from==='me'?'ml-auto bg-primary text-primary-foreground':'bg-muted'}`}>
+            {m.text}
+          </div>
+        ))}
+        <div ref={endRef} />
+      </CardContent>
+      <div className="p-3 border-t flex gap-2">
+        <Input value={text} onChange={e=>setText(e.target.value)} placeholder="Type message..." />
+        <Button onClick={send}><Send size={16}/></Button>
+      </div>
+    </Card>
+  );
+}
+
+// --- Settings ---
+function Settings(){
+  return (
+    <Card>
+      <CardContent className="p-4 space-y-2">
+        <h3 className="font-semibold">Settings</h3>
+        <p className="text-sm opacity-80">• Theme preference saved locally</p>
+        <p className="text-sm opacity-80">• REST + Realtime modules integrated</p>
+        <Button variant="secondary" className="gap-2"><RefreshCcw size={16}/> Sync</Button>
+      </CardContent>
+    </Card>
+  );
+}
